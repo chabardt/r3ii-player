@@ -38,6 +38,7 @@
 #include <signal.h>
 #include <sys/mount.h>
 #include <sys/time.h>
+#include <poll.h>
 #include <sys/wait.h>
 #include <spawn.h>
 
@@ -2493,6 +2494,14 @@ int main(int argc,char**argv){
         pad_poll(); { int a; while(pad_next(&a)) pad_action(a); }
         if(audio_finished()){ if(g_pln>0&&g_pli>=0) smartmix_note(g_pl[g_pli],1);     /* finished = a play */
             if(g_ex_on && g_pli+1>=g_pln) ex_continue(); else pl_next(); }          /* auto-advance; Explorer radio */
-        tick_ui(); idle_poll(); heartbeat(); usleep(15000); }
+        tick_ui(); if(!g_scr_off) idle_poll(); heartbeat();   /* idle_poll swaps screens: pointless with backlight off */
+        if(g_scr_off){
+            /* screen off, nothing to redraw: block on the wake-capable inputs instead of spinning
+             * at 66 Hz — this is what actually let the SoC drop into a deeper idle state between
+             * a button press or track end ("standby" draw was mostly this busy-poll). */
+            struct pollfd pf[3]={{tsfd,POLLIN,0},{kf_pwr,POLLIN,0},{kf_media,POLLIN,0}};
+            poll(pf,3,150);
+        } else usleep(15000);
+    }
     return 0;
 }

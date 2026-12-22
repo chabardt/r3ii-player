@@ -366,20 +366,24 @@ static void* worker(void*arg){ (void)arg;
         if(j&J_OUT)    do_out();
         if(j&J_SCAN)   do_scan();
         if(j&J_PAIR)   do_pair(pm);
-        /* periodic: track connection changes (speaker switched on/off, phone connected) */
+        /* periodic: track connection changes (speaker switched on/off, phone connected).
+         * Widened from the original 4s — a few extra seconds to notice a connect/disconnect
+         * is an easy trade for not spawning bluetoothctl/bt-adapter every cycle while idle. */
         uint64_t now=(uint64_t)time(0);
-        if((j&J_REFRESH) || now-last_ref>=4){ last_ref=now; do_refresh(); rx_keepalive(); }
+        if((j&J_REFRESH) || now-last_ref>=10){ last_ref=now; do_refresh(); rx_keepalive(); }
         /* receiver on but no phone linked (restart, out of range): dial again now and then,
          * only while idle so paging never stutters a stream */
-        if(g_rx && now-last_rx>=60 && !audio_is_playing()){ last_rx=now;
+        if(g_rx && now-last_rx>=120 && !audio_is_playing()){ last_rx=now;
             bt_dev_t d[BT_MAX]; int n=bt_devices(d,BT_MAX), any=0;
             for(int i=0;i<n;i++) if(d[i].phone && d[i].connected) any=1;
             if(!any) do_rx_connect(); }
         /* controllers don't page us back after a deep sleep — the host must dial them. Keep
          * dialing a bonded-but-disconnected pad so pressing a Joy-Con button reconnects it
          * automatically (a dial to an asleep pad just fails fast). One per cycle to bound the
-         * worker; skip while a BT speaker is streaming so paging never stutters the audio. */
-        if(now-last_pad>=7 && !(bt_output()[0] && audio_is_playing())){ last_pad=now;
+         * worker; skip while a BT speaker is streaming so paging never stutters the audio.
+         * Widened from 7s — a bonded pad is usually asleep too, so a slower dial still reconnects
+         * well within "press a button and wait a second", for a lot fewer radio wakeups. */
+        if(now-last_pad>=20 && !(bt_output()[0] && audio_is_playing())){ last_pad=now;
             bt_dev_t d[BT_MAX]; int n=bt_devices(d,BT_MAX);
             for(int i=0;i<n;i++) if(d[i].pad && !d[i].connected){ dbus_connect(d[i].mac); do_refresh(); break; } }
         g_busy=0;

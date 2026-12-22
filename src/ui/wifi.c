@@ -230,7 +230,10 @@ static void* worker(void*arg){ (void)arg;
             if(j&J_FORGET) do_forget(fs);
             if(j&J_CONNECT) do_connect(cs,cp);
             if(j&J_SCAN){ msg(N_("Scanning...")); cli_ok("scan",0,0,0); sleep(4); do_list(1); msg(""); }
-            time_t now=time(0); if((j&(J_POLL|J_ON)) || now-last_poll>=3){ last_poll=now; do_poll(); if(j&J_ON){ sleep(3); do_list(1); } }
+            /* nobody listening on the music server: wpa_cli status can wait longer between
+             * spawns — the radio/CPU don't need waking every 3s just to confirm "still connected" */
+            time_t now=time(0); int poll_every=g_streams>0?3:12;
+            if((j&(J_POLL|J_ON)) || now-last_poll>=poll_every){ last_poll=now; do_poll(); if(j&J_ON){ sleep(3); do_list(1); } }
         }
         memset(cp,0,sizeof cp);
         srv_sync();
